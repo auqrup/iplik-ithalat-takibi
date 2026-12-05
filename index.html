@@ -85,7 +85,7 @@
     <div class="sheet">
       <div class="sheet-head">
         <div><h3 id="pfModalTitle">Yeni proforma</h3><p class="sheet-sub" id="pfModalSub">Konteynerler otomatik oluşturulur</p></div>
-        <button class="icon-btn" onclick="hideModal('modalProforma')" aria-label="Kapat">✕</button>
+        <button class="icon-btn" onclick="requestClose('modalProforma')" aria-label="Kapat">✕</button>
       </div>
       <div class="sheet-body">
         <div class="row2">
@@ -130,7 +130,7 @@
     <div class="sheet">
       <div class="sheet-head">
         <div><h3>Sipariş bilgisi</h3><p class="sheet-sub" id="orderSub"></p></div>
-        <button class="icon-btn" onclick="hideModal('modalOrder')" aria-label="Kapat">✕</button>
+        <button class="icon-btn" onclick="requestClose('modalOrder')" aria-label="Kapat">✕</button>
       </div>
       <div class="sheet-body">
         <input type="hidden" id="orderCntId">
@@ -154,7 +154,7 @@
     <div class="sheet">
       <div class="sheet-head">
         <div><h3>Yükleme bilgisi</h3><p class="sheet-sub" id="statusSub"></p></div>
-        <button class="icon-btn" onclick="hideModal('modalStatus')" aria-label="Kapat">✕</button>
+        <button class="icon-btn" onclick="requestClose('modalStatus')" aria-label="Kapat">✕</button>
       </div>
       <div class="sheet-body">
         <input type="hidden" id="statusCntId">
@@ -194,7 +194,7 @@
     <div class="sheet narrow">
       <div class="sheet-head">
         <div><h3>Varış bilgisi</h3><p class="sheet-sub" id="arrivalSub"></p></div>
-        <button class="icon-btn" onclick="hideModal('modalArrival')" aria-label="Kapat">✕</button>
+        <button class="icon-btn" onclick="requestClose('modalArrival')" aria-label="Kapat">✕</button>
       </div>
       <div class="sheet-body">
         <input type="hidden" id="arrivalCntId">
@@ -210,7 +210,7 @@
     <div class="sheet narrow">
       <div class="sheet-head">
         <div><h3>Depoya teslim</h3><p class="sheet-sub" id="warehouseSub"></p></div>
-        <button class="icon-btn" onclick="hideModal('modalWarehouse')" aria-label="Kapat">✕</button>
+        <button class="icon-btn" onclick="requestClose('modalWarehouse')" aria-label="Kapat">✕</button>
       </div>
       <div class="sheet-body">
         <input type="hidden" id="warehouseCntId">
@@ -226,7 +226,7 @@
     <div class="sheet narrow">
       <div class="sheet-head">
         <div><h3>Konteyner evrakları</h3><p class="sheet-sub" id="docsSub"></p></div>
-        <button class="icon-btn" onclick="hideModal('modalDocs')" aria-label="Kapat">✕</button>
+        <button class="icon-btn" onclick="requestClose('modalDocs')" aria-label="Kapat">✕</button>
       </div>
       <div class="sheet-body">
         <input type="hidden" id="docsCntId">

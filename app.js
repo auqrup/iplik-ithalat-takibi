@@ -90,7 +90,11 @@ function parseMoney(t) {
   const n = parseFloat(s);
   return isNaN(n) ? 0 : n;
 }
-function fmtMoney(n) { return n ? Number(n).toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + " $" : "—"; }
+function fmtMoney(n) {
+  const v = Number(n);
+  if (n === "" || n === null || n === undefined || isNaN(v)) return "—";
+  return (v || 0).toLocaleString("tr-TR", { maximumFractionDigits: 2 }) + " $";   // 0 da "0 $" görünür
+}
 function round2(n) { return Math.round(n * 100) / 100; }
 function fmtPriceVal(n) { return Number(n || 0).toLocaleString("tr-TR", { minimumFractionDigits: 2, maximumFractionDigits: 4 }); }
 
@@ -240,12 +244,18 @@ const findPf = id => proformas.find(p => p.id === id);
 
 function orderKg(c) { return c.weightTon ? Math.round(c.weightTon * 1000) : 0; }
 // Birim fiyat proformadan gelir; tutar = net kilo x birim fiyat (elle girilmez)
-const normCode = x => String(x || "").trim().toUpperCase().replace(/\s+/g, " ");
+// İplik kodu karşılaştırma anahtarı: büyük harf, fazla boşluksuz; İ ile I aynı sayılır (KADİFE = KADIFE)
+const normCode = x => String(x || "").trim().toLocaleUpperCase("tr-TR").replace(/İ/g, "I").replace(/\s+/g, " ");
+const upTR = x => String(x || "").trim().toLocaleUpperCase("tr-TR");
+// Fiyat kodu ile iplik kodu eşleşir mi: aynıysa veya biri diğerinin başındaki koddan ibaretse ("HE-559" = "HE-559 LACİVERT")
+function codeMatch(a, b) { return !!a && !!b && (a === b || a.startsWith(b + " ") || b.startsWith(a + " ")); }
 // Proformada bazı iplikler için farklı fiyat varsa: pf.prices = [{code, price}]
 const specialPrices = pf => ((pf && pf.prices) || []).filter(x => normCode(x.code) && Number(x.price) > 0);
 function priceFor(pf, code) {
   const k = normCode(code);
-  const r = k && specialPrices(pf).find(x => normCode(x.code) === k);
+  const sp = k ? specialPrices(pf) : [];
+  const r = sp.find(x => normCode(x.code) === k) ||
+    sp.filter(x => codeMatch(normCode(x.code), k)).sort((a, b) => normCode(b.code).length - normCode(a.code).length)[0];
   return r ? Number(r.price) : (pf ? Number(pf.pricePerKg) || 0 : 0);
 }
 // Kalem kalem tutar: her iplik kendi fiyatıyla; kalemlerde olmayan kalan kilo genel fiyatla
@@ -414,7 +424,14 @@ function setBadge(online) {
 // =====================================================
 // 5. PENCERELER, BİLDİRİM, ONAY, PIN
 // =====================================================
-function showModal(id) { $(id).classList.add("open"); }
+const formSnap = {};
+function formState(id) {
+  return JSON.stringify([...$(id).querySelectorAll("input, select, textarea")].filter(i => i.type !== "search").map(i => i.type === "checkbox" ? i.checked : i.value));
+}
+function showModal(id) {
+  $(id).classList.add("open");
+  if (SAVE_LABELS[id]) formSnap[id] = formState(id);   // açılıştaki hali: kapatırken değişiklik var mı diye bakılır
+}
 function hideModal(id) { $(id).classList.remove("open"); }
 function closeAllModals() { document.querySelectorAll(".modal.open").forEach(m => m.classList.remove("open")); }
 
@@ -447,11 +464,11 @@ function resolveConfirm(v) {
 // ---- Kaydetme onayı: Kaydet / Kaydetme / İptal ----
 let saveResolve = null;
 const SAVE_LABELS = { modalProforma: "Proforma bilgileri", modalOrder: "Sipariş bilgileri", modalStatus: "Yükleme bilgileri", modalArrival: "Varış bilgisi", modalWarehouse: "Depo teslim bilgisi", modalDocs: "Evrak durumu" };
-function askSave(label) {
+function askSave(label, text) {
   return new Promise(resolve => {
     if (saveResolve) { resolve("cancel"); return; }   // zaten soruluyor
     saveResolve = resolve;
-    $("saveText").textContent = label + " kaydedilecek. “Kaydetme” derseniz yaptığınız değişiklikler atılır ve pencere kapanır.";
+    $("saveText").textContent = text || (label + " kaydedilecek. “Kaydetme” derseniz yaptığınız değişiklikler atılır ve pencere kapanır.");
     showModal("modalSave");
     setTimeout(() => { const b = $("saveYes"); if (b) b.focus(); }, 30);
   });
@@ -461,11 +478,25 @@ function resolveSave(v) {
   if (saveResolve) { const r = saveResolve; saveResolve = null; r(v); }
 }
 // Doğrulama geçtikten sonra, kayıttan hemen önce çağrılır. true = kaydet.
+let saveAlreadyAsked = false;   // kapatırken "Kaydet" dendiyse aynı soru ikinci kez sorulmaz
 async function confirmSave(modalId) {
+  if (saveAlreadyAsked) { saveAlreadyAsked = false; return true; }
   const r = await askSave(SAVE_LABELS[modalId] || "Değişiklikler");
   if (r === "save") return true;
   if (r === "discard") { hideModal(modalId); toast("Değişiklikler kaydedilmedi"); }
   return false;   // iptal: pencere açık kalır
+}
+
+// ✕ veya Esc: değişiklik yapıldıysa önce sorulur
+const SUBMITS = { modalProforma: () => saveProforma(), modalOrder: () => submitOrder(), modalStatus: () => submitStatus(), modalArrival: () => submitArrival(), modalWarehouse: () => submitWarehouse(), modalDocs: () => submitDocs() };
+async function requestClose(id) {
+  if (!SAVE_LABELS[id] || formSnap[id] === undefined || formState(id) === formSnap[id]) { hideModal(id); return; }
+  const r = await askSave(SAVE_LABELS[id], "Bu pencerede kaydedilmemiş değişiklikler var. Kaydedilsin mi? “Kaydetme” derseniz değişiklikler atılır ve pencere kapanır.");
+  if (r === "discard") { hideModal(id); toast("Değişiklikler kaydedilmedi"); }
+  else if (r === "save") {
+    saveAlreadyAsked = true;
+    try { await SUBMITS[id](); } finally { saveAlreadyAsked = false; }
+  }
 }
 
 let pendingDeletionAction = null;
@@ -1017,7 +1048,7 @@ function updateCalc() {
   const pay = round2(rest + n.extra);
   // 1) Mal değeri
   h += '<div class="cb cb-firm"><div class="cb-h"><i>1</i> Mal değeri</div>' +
-    (n.special ? n.lines.map(l => R((l.code || "Diğer / kalemsiz") + ": " + fmtNum(l.kg) + " kg × " + fmtPriceVal(l.price) + " $", fmtMoney(l.amt))).join("") + R("Mal değeri toplamı", fmtMoney(n.calc), "sub")
+    (n.special ? n.lines.map(l => R((l.code || "Diğer / kalemsiz") + (l.code && !l.special ? " (genel fiyat)" : "") + ": " + fmtNum(l.kg) + " kg × " + fmtPriceVal(l.price) + " $", fmtMoney(l.amt))).join("") + R("Mal değeri toplamı", fmtMoney(n.calc), "sub")
       : R(fmtNum(n.kg) + " kg × " + fmtPriceVal(n.unit) + " $", fmtMoney(n.calc), "sub")) +
     (n.advance ? R("Ön ödeme (düşülür)", "− " + fmtMoney(n.advance)) + R("Firmaya kalan", fmtMoney(rest), "sub" + (rest < 0 ? " bad" : "")) : "") + "</div>";
   // 2) Ek masraf
@@ -1039,7 +1070,7 @@ document.addEventListener("input", e => {
   const t = e.target;
   if (t.id === "statusWeightKg") { t.dataset.manual = t.value ? "1" : ""; refreshStatusCalc(); }
   else if (t.id === "statusExtraCost" || t.id === "statusAdvance") refreshStatusCalc();
-  else if (t.id === "pfTotal" || t.id === "pfPlanTon" || t.id === "pfPriceKg") updatePfEstimate();
+  else if (t.id === "pfTotal" || t.id === "pfPlanTon" || t.id === "pfPriceKg" || (t.matches && t.matches(".pf-pcode, .pf-pprice"))) updatePfEstimate();
   else if (t.matches && t.matches(".loaded-kg-input")) { syncAutoWeight(); refreshStatusCalc(); }
   else if (t.matches && t.matches(".loaded-ctn-input")) updateCalc();
   else if (t.matches && t.matches(".order-ton-input")) updateOrderTotal();
@@ -1073,7 +1104,7 @@ async function submitOrder() {
   const items = [];
   let totalTon = 0;
   document.querySelectorAll("#orderItemsContainer .yarn-row").forEach(row => {
-    const code = row.querySelector(".order-code-input").value.trim().toUpperCase();
+    const code = upTR(row.querySelector(".order-code-input").value);
     const ton = parseFloat(row.querySelector(".order-ton-input").value) || 0;
     if (code && ton > 0) { items.push({ code, ton }); totalTon += ton; }   // miktarı girilmeyen satır sayılmaz
   });
@@ -1145,7 +1176,7 @@ async function submitStatus() {
   const loadedItems = [];
   let sum = 0;
   document.querySelectorAll("#loadedItemsContainer .yarn-row").forEach(row => {
-    const code = row.querySelector(".loaded-code-input").value.trim().toUpperCase();
+    const code = upTR(row.querySelector(".loaded-code-input").value);
     const kg = parseFloat(row.querySelector(".loaded-kg-input").value) || 0;
     const cartons = parseInt(row.querySelector(".loaded-ctn-input").value, 10) || 0;
     if (code) { loadedItems.push({ code, kg, cartons }); sum += kg; }
@@ -1305,7 +1336,8 @@ function pfStats(pf, list) {
 }
 
 function stageMatch(c) { return ui.stage === "all" || stageOf(c) === ui.stage; }
-function haystack(parts) { return parts.filter(Boolean).join(" ").toLocaleLowerCase("tr-TR"); }
+const foldLow = s => String(s || "").toLocaleLowerCase("tr-TR").replace(/ı/g, "i");   // arama: ı ile i aynı
+function haystack(parts) { return foldLow(parts.filter(Boolean).join(" ")); }
 function pfHit(pf) {
   return haystack([pf.no, pf.supplier, pf.incoterm, pf.note]).includes(ui.q);
 }
@@ -1672,7 +1704,11 @@ document.addEventListener("keydown", e => {
   if (e.key === "Escape") {
     if ($("modalSave").classList.contains("open")) resolveSave("cancel");
     else if ($("modalConfirm").classList.contains("open")) resolveConfirm(false);
-    else closeAllModals();
+    else {
+      const open = [...document.querySelectorAll(".modal.open")];
+      const top = open[open.length - 1];
+      if (top) requestClose(top.id);   // sadece en üstteki pencere; formsa önce sorar
+    }
   }
   if (e.key === "Enter" && e.target) {
     if (e.target.id === "inputPinCode") validateAndExecutePin();
@@ -1682,7 +1718,7 @@ document.addEventListener("keydown", e => {
 });
 
 $("searchInput").addEventListener("input", e => {
-  ui.q = e.target.value.trim().toLocaleLowerCase("tr-TR");
+  ui.q = foldLow(e.target.value.trim());
   renderAll();
 });
 
@@ -1691,7 +1727,7 @@ $("searchInput").addEventListener("input", e => {
 // =====================================================
 function exportBackup() {
   const stamp = todayISO() + " " + String(new Date().getHours()).padStart(2, "0") + ":" + String(new Date().getMinutes()).padStart(2, "0");
-  const data = { app: "iplik-takip-masasi", version: 1, exportedAt: new Date().toISOString(), companies: companyDocs, proformas, containers };
+  const data = { app: "iplik-takip-masasi", version: 2, exportedAt: new Date().toISOString(), companies: companyDocs, proformas, containers, colors, activity };
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
@@ -1703,7 +1739,7 @@ function exportBackup() {
   setTimeout(() => URL.revokeObjectURL(url), 1500);
   saveData("app_last_backup", stamp);
   $("backupBtn").title = "Son yedek: " + stamp;
-  toast("Yedek indirildi (" + proformas.length + " proforma, " + containers.length + " konteyner)");
+  toast("Yedek indirildi (" + proformas.length + " proforma, " + containers.length + " konteyner, " + colors.length + " renk)");
 }
 
 // =====================================================

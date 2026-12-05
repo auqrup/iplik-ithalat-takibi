@@ -257,9 +257,14 @@ const pfOrder = (a, b) => String(a.date || "9999-99-99").localeCompare(String(b.
 const orderKg = c => c.weightTon ? Math.round(c.weightTon * 1000) : 0;
 const bestKg = c => { const s = stageOf(c); return (s === "white" || s === "yellow") ? orderKg(c) : (c.weightKg || orderKg(c)); };
 const cartonsOf = c => (c.loadedItems || []).reduce((a, i) => a + (Number(i.cartons) || 0), 0);
-const normCode = x => String(x || "").trim().toUpperCase().replace(/\s+/g, " ");
+const normCode = x => String(x || "").trim().toLocaleUpperCase("tr-TR").replace(/İ/g, "I").replace(/\s+/g, " ");   // İ = I
+const codeMatch = (a, b) => !!a && !!b && (a === b || a.startsWith(b + " ") || b.startsWith(a + " "));
 const specialPrices = pf => ((pf && pf.prices) || []).filter(x => normCode(x.code) && Number(x.price) > 0);
-function priceFor(pf, code) { const k = normCode(code); const r = k && specialPrices(pf).find(x => normCode(x.code) === k); return r ? Number(r.price) : (pf ? Number(pf.pricePerKg) || 0 : 0); }
+function priceFor(pf, code) {
+  const k = normCode(code), sp = k ? specialPrices(pf) : [];
+  const r = sp.find(x => normCode(x.code) === k) || sp.filter(x => codeMatch(normCode(x.code), k)).sort((a, b) => normCode(b.code).length - normCode(a.code).length)[0];
+  return r ? Number(r.price) : (pf ? Number(pf.pricePerKg) || 0 : 0);
+}
 function specialTotal(pf, items, totalKg) {
   let used = 0, sum = 0;
   (items || []).forEach(it => { const kg = Number(it.kg) || 0; if (kg <= 0) return; used += kg; sum += kg * priceFor(pf, it.code); });
@@ -350,7 +355,7 @@ function pfBarHtml(pf, n) {
 const YSTG = [["red", "LİMANDA"], ["green", "YOLDA GELEN"], ["yellow", "SİPARİŞ EDİLEN"]];
 const r3 = n => Math.round(n * 1000) / 1000;
 function yarnData(list) {
-  const norm = s => String(s || "").trim().toUpperCase().replace(/\s+/g, " ");
+  const norm = normCode;   // KADİFE ile KADIFE aynı satırda toplanır
   const map = new Map();
   const sorted = [...list].sort((a, b) => pfOrder(findPf(a.pfId) || {}, findPf(b.pfId) || {}) || byIndex(a, b));
   sorted.forEach(c => {
@@ -359,7 +364,7 @@ function yarnData(list) {
     const items = st !== "yellow" && c.loadedItems && c.loadedItems.length ? c.loadedItems.map(i => ({ code: i.code, t: (Number(i.kg) || 0) / 1000 })) : (c.orderItems || []).map(i => ({ code: i.code, t: Number(i.ton) || 0 }));
     items.forEach(i => {
       const k = norm(i.code); if (!k || i.t <= 0) return;
-      if (!map.has(k)) map.set(k, { code: k, red: [], green: [], yellow: [] });
+      if (!map.has(k)) map.set(k, { code: String(i.code).trim().toLocaleUpperCase("tr-TR").replace(/\s+/g, " "), red: [], green: [], yellow: [] });
       map.get(k)[st].push({ cid: c.id, t: i.t, tip: [pf.no, c.order, c.no].filter(Boolean).join(" · ") });
     });
   });
