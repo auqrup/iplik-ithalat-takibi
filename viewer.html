@@ -20,6 +20,8 @@
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+<script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+<script src="auth.js?v=20270101"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
@@ -329,6 +331,7 @@ button.ins { cursor:pointer; } button.ins:hover { border-color:var(--k); }
       <div class="results" id="results"></div>
     </label>
     <button class="tbtn" id="themeBtn" type="button" aria-label="Temayı değiştir"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg><span class="lbl" id="themeLbl">Açık tema</span></button>
+    <button class="tbtn" type="button" data-auth-out aria-label="Çıkış yap" title="Çıkış yap"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4M16 17l5-5-5-5M21 12H9"/></svg></button>
   </header>
 
   <section id="insights" aria-label="Dikkat edilecekler"></section>
@@ -447,11 +450,13 @@ try {
     if (!snap.metadata.fromCache) lastSync = Date.now();
     badgeTick(snap.metadata.fromCache);
     render();
-  }, err => { console.warn(err); setBadge("Okunamadı", "off"); $("view").innerHTML = '<div class="empty">Veriler okunamadı. İnternet bağlantısını kontrol edin.</div>'; });
-  listen("yarn_proformas", d => { proformas = d; loaded.p = true; });
-  listen("yarn_containers", d => { containers = d; loaded.c = true; });
+  }, err => { console.warn(err); if (err && err.code === "permission-denied") { KaleAuth.denied(); return; } setBadge("Okunamadı", "off"); $("view").innerHTML = '<div class="empty">Veriler okunamadı. İnternet bağlantısını kontrol edin.</div>'; });
+  KaleAuth.start("viewer", () => {   // giriş yapılmadan hiçbir veri okunmaz
+    listen("yarn_proformas", d => { proformas = d; loaded.p = true; });
+    listen("yarn_containers", d => { containers = d; loaded.c = true; });
+  });
 } catch (e) {
-  console.error(e); setBadge("Bağlantı yok", "off");
+  console.error(e); KaleAuth.start("viewer", () => {}); setBadge("Bağlantı yok", "off");
   $("view").innerHTML = '<div class="empty">Firebase yüklenemedi.</div>';
 }
 let offline = false;

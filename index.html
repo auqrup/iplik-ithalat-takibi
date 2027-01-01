@@ -19,13 +19,15 @@
       r.setAttribute("data-theme", th === "dark" ? "dark" : "light");
     })();
   </script>
-  <link rel="stylesheet" href="style.css">
-  <link rel="stylesheet" href="style-v2.css">
+  <link rel="stylesheet" href="style.css?v=20270101">
+  <link rel="stylesheet" href="style-v2.css?v=20270101">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
+  <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
+  <script src="auth.js?v=20270101"></script>
 </head>
 <body>
 
@@ -55,6 +57,7 @@
             <button data-action="exportPdf">PDF olarak</button>
             <hr>
             <button data-ui="v2">Yeni görünüme geç</button>
+            <button data-auth-out>Çıkış yap</button>
           </div>
         </div>
         <button class="btn btn-ghost only-classic" data-action="openColors">Renkler</button>
@@ -74,6 +77,7 @@
             <button data-action="openCompanies">Firmalar</button>
             <hr>
             <button data-ui="classic">Klasik görünüme dön</button>
+            <button data-auth-out>Çıkış yap</button>
           </div>
         </div>
       </div>
@@ -352,16 +356,16 @@
     </div>
   </div>
 
-  <!-- PIN -->
+  <!-- Kalıcı silme: hesap şifresi -->
   <div id="modalPinAuth" class="modal">
     <div class="sheet narrow">
       <div class="sheet-head">
-        <div><h3>Kalıcı silme</h3><p class="sheet-sub">Devam etmek için PIN kodunu girin</p></div>
+        <div><h3>Kalıcı silme</h3><p class="sheet-sub">Devam etmek için hesabınızın giriş şifresini yazın</p></div>
         <button class="icon-btn" onclick="hideModal('modalPinAuth')" aria-label="Kapat">✕</button>
       </div>
       <div class="sheet-body">
-        <div class="f"><input type="password" id="inputPinCode" class="pin" placeholder="••••" maxlength="4" inputmode="numeric" autocomplete="off"></div>
-        <p id="pinErrorMsg" class="formerr" style="text-align:center;">PIN yanlış.</p>
+        <div class="f"><input type="password" id="inputPinCode" placeholder="Giriş şifreniz" aria-label="Giriş şifreniz" autocomplete="current-password"></div>
+        <p id="pinErrorMsg" class="formerr" style="text-align:center;">Şifre yanlış.</p>
         <div style="display:flex; gap:8px;">
           <button class="btn btn-ghost" style="flex:1;" onclick="hideModal('modalPinAuth')">Vazgeç</button>
           <button class="btn btn-danger" style="flex:1;" onclick="validateAndExecutePin()">Kalıcı olarak sil</button>
@@ -370,7 +374,7 @@
     </div>
   </div>
 
-  <script src="app.js"></script>
+  <script src="app.js?v=20270101"></script>
   <script>
     /* Görünüm ve tema düğmeleri (veriye dokunmaz) */
     (function () {

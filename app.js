@@ -508,14 +508,28 @@ function requestPinProtectedAction(cb) {
   showModal("modalPinAuth");
   setTimeout(() => pin.focus(), 100);
 }
-function validateAndExecutePin() {
-  if ($("inputPinCode").value.trim() === "1989") {
-    hideModal("modalPinAuth");
-    if (typeof pendingDeletionAction === "function") pendingDeletionAction();
-    pendingDeletionAction = null;
-  } else {
-    $("pinErrorMsg").style.display = "block";
-  }
+let pinChecking = false;
+// Kalıcı silme, giriş yapan hesabın şifresiyle onaylanır (şifre Firebase'de doğrulanır)
+async function validateAndExecutePin() {
+  const err = $("pinErrorMsg"), pass = $("inputPinCode").value, action = pendingDeletionAction;
+  if (pinChecking) return;
+  if (!pass) { err.textContent = "Şifrenizi yazın."; err.style.display = "block"; return; }
+  pinChecking = true;
+  err.style.display = "none";
+  try {
+    await KaleAuth.checkPassword(pass);
+  } catch (e) {
+    const t = KaleAuth.errText(e);
+    err.textContent = t.startsWith("E-posta") ? "Şifre yanlış." : t;
+    err.style.display = "block";
+    return;
+  } finally { pinChecking = false; }
+  $("inputPinCode").value = "";
+  // Kontrol sürerken pencere kapatıldıysa (Vazgeç / Esc) silme yapılmaz
+  if (!$("modalPinAuth").classList.contains("open") || pendingDeletionAction !== action) return;
+  hideModal("modalPinAuth");
+  pendingDeletionAction = null;
+  if (typeof action === "function") action();
 }
 
 // =====================================================
@@ -2012,7 +2026,7 @@ function listen(col, apply) {
     apply(snap.docs.map(d => Object.assign({}, d.data(), { id: d.id })));
     cacheAll();
     setBadge(online);
-  }, err => { console.warn(err); setBadge(false); });
+  }, err => { console.warn(err); setBadge(false); if (err && err.code === "permission-denied") KaleAuth.denied(); });
 }
 
 function startCloudSync() {
@@ -2052,4 +2066,4 @@ function init() {
   setInterval(renderAll, 30 * 60 * 1000);   // gün değişince "kaç gün kaldı" yazıları tazelenir
   if (db) startCloudSync(); else setBadge(false);
 }
-init();
+KaleAuth.start("main", init);   // giriş yapılmadan hiçbir veri okunmaz ve çizilmez
