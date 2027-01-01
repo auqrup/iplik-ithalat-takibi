@@ -12,10 +12,10 @@
     /* Görünüm seçimi sayfa çizilmeden uygulanır: yeni görünüm (v2) varsayılan, "classic" seçildiyse eski görünüm.
        Yeni görünümde tema: açık varsayılan, koyu seçilebilir. */
     (function () {
-      var ui = null, th = null;
-      try { ui = localStorage.getItem("app_ui"); th = localStorage.getItem("app_theme"); } catch (e) {}
+      var th = null;
+      try { th = localStorage.getItem("app_theme"); } catch (e) {}
       var r = document.documentElement;
-      if (ui !== "classic") r.classList.add("v2");
+      r.classList.add("v2");   // tek görünüm: klasik görünüm kapatıldı
       r.setAttribute("data-theme", th === "dark" ? "dark" : "light");
     })();
   </script>
@@ -56,7 +56,6 @@
             <button data-action="exportExcel">Excel dosyası (.xlsx)</button>
             <button data-action="exportPdf">PDF olarak</button>
             <hr>
-            <button data-ui="v2">Yeni görünüme geç</button>
             <button data-auth-out>Çıkış yap</button>
           </div>
         </div>
@@ -76,7 +75,6 @@
             <button data-action="openColors">Renkler</button>
             <button data-action="openCompanies">Firmalar</button>
             <hr>
-            <button data-ui="classic">Klasik görünüme dön</button>
             <button data-auth-out>Çıkış yap</button>
           </div>
         </div>
