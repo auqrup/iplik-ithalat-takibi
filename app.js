@@ -150,7 +150,7 @@ const firebaseConfig = {
 
 // Sadece görüntüleme yetkisi: düzenleme düğmeleri gizlenir, yazma yapılmaz (asıl engel Firestore kurallarındadır)
 let readOnly = false;
-const EDIT_ACTIONS = new Set(["newProforma", "newProformaFor", "editProforma", "addContainer", "archive", "restore", "deleteProforma", "deleteContainer", "openOrder", "openStatus", "openArrival", "openWarehouse", "revert", "openCompanies", "removeCompany", "openColors", "pickColor", "newColorFor", "delColor", "openDocs"]);
+const EDIT_ACTIONS = new Set(["newProforma", "newProformaFor", "editProforma", "addContainer", "archive", "restore", "deleteProforma", "deleteContainer", "openOrder", "openStatus", "openArrival", "openWarehouse", "revert", "openCompanies", "removeCompany", "openColors", "pickColor", "newColorFor", "delColor", "openDocs", "openRestore"]);
 
 let db = null;
 let companiesCol, proformasCol, containersCol, activityCol, colorsCol;
@@ -320,7 +320,7 @@ function updateContainer(id, patch) {
 // =====================================================
 function logAct(text, kind) {
   const at = Date.now();
-  const e = { id: "act_" + at + "_" + Math.random().toString(36).slice(2, 5), at, text, kind: kind || "", by: DEVICE };
+  const e = { id: "act_" + at + "_" + Math.random().toString(36).slice(2, 5), at, text, kind: kind || "", by: DEVICE, user: KaleAuth.userName() };
   activity.unshift(e);
   activity = activity.slice(0, 200);
   saveData("app_activity_v1", activity);
@@ -344,7 +344,7 @@ function openActivity() {
     const dl = dayLabel(e.at);
     if (dl !== last) { html += '<div class="act-day">' + esc(dl) + "</div>"; last = dl; }
     const isNew = e.at > prev && e.by !== DEVICE;
-    html += '<div class="act-i k-' + esc(e.kind || "x") + (isNew ? " new" : "") + '"><span class="act-t">' + esc(fmtDateTime(e.at).slice(11)) + '</span><span class="act-x">' + esc(e.text) + "</span>" + (isNew ? '<span class="act-new">yeni</span>' : "") + "</div>";
+    html += '<div class="act-i k-' + esc(e.kind || "x") + (isNew ? " new" : "") + '"><span class="act-t">' + esc(fmtDateTime(e.at).slice(11)) + '</span><span class="act-x">' + esc(e.text) + (e.user ? '<span class="act-u">' + esc(e.user) + "</span>" : "") + "</span>" + (isNew ? '<span class="act-new">yeni</span>' : "") + "</div>";
   });
   $("activityList").innerHTML = html || '<p class="sheet-sub">Henüz kayıtlı değişiklik yok. Bundan sonraki ekleme ve değişiklikler burada tarihiyle görünür.</p>';
   saveData("app_act_seen", Date.now());
@@ -1708,6 +1708,7 @@ document.addEventListener("click", e => {
     case "exportExcel": exportDetailedExcel(); break;
     case "exportPdf": exportPdfReport(); break;
     case "backup": exportBackup(); break;
+    case "openRestore": openRestore(); break;
     case "openActivity": openActivity(); break;
     case "openColors": openColors(); break;
     case "pickColor": pickColor(id); break;
@@ -1744,21 +1745,185 @@ $("searchInput").addEventListener("input", e => {
 // =====================================================
 // 11b. YEDEK (tüm veriyi tek dosyada indirir)
 // =====================================================
-function exportBackup() {
-  const stamp = todayISO() + " " + String(new Date().getHours()).padStart(2, "0") + ":" + String(new Date().getMinutes()).padStart(2, "0");
-  const data = { app: "iplik-takip-masasi", version: 2, exportedAt: new Date().toISOString(), companies: companyDocs, proformas, containers, colors, activity };
+function downloadBackup(lists, fileName) {
+  const data = Object.assign({ app: "iplik-takip-masasi", version: 2, exportedAt: new Date().toISOString() }, lists);
   const blob = new Blob([JSON.stringify(data, null, 1)], { type: "application/json" });
   const url = URL.createObjectURL(blob);
   const link = document.createElement("a");
   link.href = url;
-  link.download = "Iplik_Takip_Yedek_" + todayISO() + ".json";
+  link.download = fileName;
   document.body.appendChild(link);
   link.click();
   document.body.removeChild(link);
   setTimeout(() => URL.revokeObjectURL(url), 1500);
+}
+function exportBackup() {
+  const stamp = todayISO() + " " + String(new Date().getHours()).padStart(2, "0") + ":" + String(new Date().getMinutes()).padStart(2, "0");
+  downloadBackup({ companies: companyDocs, proformas, containers, colors, activity }, "Iplik_Takip_Yedek_" + todayISO() + ".json");
   saveData("app_last_backup", stamp);
   $("backupBtn").title = "Son yedek: " + stamp;
   toast("Yedek indirildi (" + proformas.length + " proforma, " + containers.length + " konteyner, " + colors.length + " renk)");
+}
+
+// =====================================================
+// 11c. YEDEKTEN GERİ YÜKLEME
+// "missing": sadece silinmiş / eksik kayıtlar eklenir, mevcutlara dokunulmaz.
+// "full": dört liste yedekteki haline döner. Bildirim geçmişi hiçbir durumda değişmez.
+// =====================================================
+const RS_COLS = ["companies", "proformas", "containers", "colors"];
+const rsCol = k => ({ companies: companiesCol, proformas: proformasCol, containers: containersCol, colors: colorsCol })[k];
+const rs = { data: null, cur: null, busy: false, seq: 0 };
+const rsPlain = x => JSON.parse(JSON.stringify(x));
+const rsKey = v => Array.isArray(v) ? "[" + v.map(rsKey).join() + "]" : v && typeof v === "object" ? "{" + Object.keys(v).sort().map(k => JSON.stringify(k) + ":" + rsKey(v[k])).join() + "}" : JSON.stringify(v);
+
+function parseBackup(text) {
+  let d;
+  try { d = JSON.parse(text); } catch (e) { return null; }
+  if (!d || d.app !== "iplik-takip-masasi") return null;
+  const out = { at: Date.parse(d.exportedAt) || 0 };
+  for (const k of RS_COLS) {
+    const list = d[k];
+    if (!Array.isArray(list)) return null;
+    const ids = new Set();
+    for (const x of list) {
+      if (!x || typeof x !== "object" || typeof x.id !== "string" || !x.id || x.id.includes("/") || ids.has(x.id)) return null;
+      ids.add(x.id);
+    }
+    out[k] = list;
+  }
+  return out.proformas.length || out.companies.length ? out : null;
+}
+// Güncel durum önbellekten değil sunucudan okunur
+async function rsReadServer() {
+  const read = Promise.all(RS_COLS.map(k => rsCol(k).get({ source: "server" })));
+  const snaps = await Promise.race([read, new Promise((_, no) => setTimeout(() => no(new Error("timeout")), 15000))]);
+  const cur = {};
+  RS_COLS.forEach((k, i) => { cur[k] = snaps[i].docs.map(d => rsPlain(Object.assign({}, d.data(), { id: d.id }))); });
+  return cur;
+}
+function rsLabel(k, x, pfs) {
+  if (k === "companies") return "Firma: " + x.name;
+  if (k === "colors") return "Renk: " + x.supplier + " / " + colorLabel(x);
+  if (k === "proformas") return "Proforma: " + x.supplier + " / " + x.no;
+  const pf = pfs.find(p => p.id === x.pfId);
+  return "Konteyner: " + (pf ? pf.supplier + " / " + pf.no : x.pfNo || "") + " / " + x.order + (x.no ? " (" + x.no + ")" : "");
+}
+function planRestore(data, cur, mode) {
+  const plan = { sets: [], dels: [], back: [], changed: [], gone: [] };
+  RS_COLS.forEach(k => {
+    const now = new Map(cur[k].map(x => [x.id, x])), old = new Set(data[k].map(x => x.id));
+    data[k].forEach(x => {
+      const c = now.get(x.id);
+      if (!c) { plan.sets.push({ k, id: x.id, doc: x }); plan.back.push(rsLabel(k, x, data.proformas)); }
+      else if (mode === "full" && rsKey(c) !== rsKey(x)) { plan.sets.push({ k, id: x.id, doc: x }); plan.changed.push(rsLabel(k, x, data.proformas)); }
+    });
+    if (mode === "full") cur[k].forEach(x => { if (!old.has(x.id)) { plan.dels.push({ k, id: x.id }); plan.gone.push(rsLabel(k, x, cur.proformas)); } });
+  });
+  // Mevcut bir proformaya konteyner geri geldiyse sıra numaraları ve toplam yenilenir
+  if (mode === "missing") {
+    const added = plan.sets.filter(s => s.k === "containers");
+    new Set(added.map(s => s.doc.pfId)).forEach(pfId => {
+      if (!cur.proformas.some(p => p.id === pfId)) return;
+      const list = cur.containers.concat(added.map(s => s.doc)).filter(c => c.pfId === pfId).sort(byIndex);
+      list.forEach((c, i) => {
+        const pos = { orderIndex: i + 1, order: (i + 1) + " / " + list.length }, a = added.find(s => s.id === c.id);
+        if (a) a.doc = Object.assign({}, a.doc, pos);
+        else plan.sets.push({ k: "containers", id: c.id, doc: pos, merge: true });
+      });
+      plan.sets.push({ k: "proformas", id: pfId, doc: { total: list.length }, merge: true });
+    });
+  }
+  return plan;
+}
+const rsMode = () => document.querySelector('input[name="rsMode"]:checked').value;
+function rsError(t) { $("rsErr").textContent = t; $("rsErr").style.display = t ? "block" : "none"; }
+
+function openRestore() {
+  rs.data = rs.cur = null; rs.seq++;
+  $("rsFile").value = ""; $("rsPass").value = "";
+  $("rsFileName").textContent = "Yedek dosyası seç (.json)";
+  document.querySelector('input[name="rsMode"][value="missing"]').checked = true;
+  $("rsStep").hidden = true;
+  rsError("");
+  showModal("modalRestore");
+}
+async function pickRestoreFile(input) {
+  const f = input.files[0], seq = ++rs.seq;
+  if (!f) return;
+  rs.data = rs.cur = null; $("rsStep").hidden = true; rsError("");
+  $("rsFileName").textContent = f.name;
+  const data = parseBackup(await f.text().catch(() => ""));
+  if (seq !== rs.seq) return;
+  if (!data) { rsError("Bu dosya geçerli bir yedek değil. “Yedek al” ile indirilen .json dosyasını seçin."); return; }
+  $("rsInfo").textContent = "Güncel verilerle karşılaştırılıyor…"; $("rsPlan").innerHTML = ""; $("rsOpts").hidden = true; $("rsStep").hidden = false;
+  try {
+    const cur = await rsReadServer();
+    if (seq !== rs.seq) return;
+    rs.data = data; rs.cur = cur;
+  } catch (e) {
+    if (seq !== rs.seq) return;
+    console.warn(e); $("rsStep").hidden = true;
+    rsError("Sunucuya ulaşılamadı. İnternet bağlantısını kontrol edip dosyayı yeniden seçin.");
+    input.value = ""; return;
+  }
+  $("rsInfo").innerHTML = "<b>Yedek tarihi: " + (data.at ? esc(fmtDateTime(data.at)) : "bilinmiyor") + "</b><br>" + data.proformas.length + " proforma, " + data.containers.length + " konteyner, " + data.companies.length + " firma, " + data.colors.length + " renk";
+  $("rsOpts").hidden = false;
+  renderRestorePlan();
+}
+function renderRestorePlan() {
+  if (!rs.data) return;
+  const mode = rsMode(), p = planRestore(rs.data, rs.cur, mode);
+  const part = (cls, title, list) => list.length ? '<details class="rs-l ' + cls + '"' + (list.length <= 6 ? " open" : "") + "><summary>" + list.length + " " + title + "</summary><ul>" + list.map(x => "<li>" + esc(x) + "</li>").join("") + "</ul></details>" : "";
+  const html = part("add", "kayıt geri gelecek", p.back) + part("chg", "kayıt yedekteki haline dönecek", p.changed) + part("del", "kayıt silinecek (yedekte yok)", p.gone);
+  $("rsPlan").innerHTML = html || '<p class="wcheck ok">' + (mode === "missing" ? "Eksik kayıt yok. Yedekteki her şey zaten duruyor." : "Veriler bu yedekle aynı. Yapılacak bir şey yok.") + "</p>";
+  $("rsPassBox").hidden = mode !== "full" || !html;
+  const go = $("rsGo");
+  go.disabled = !html;
+  go.className = "btn " + (mode === "full" ? "btn-danger" : "btn-primary");
+  go.textContent = mode === "full" ? "Yedeğe döndür" : "Geri getir";
+}
+async function runRestore() {
+  if (rs.busy || readOnly || !rs.data) return;
+  const mode = rsMode(), seq = rs.seq, data = rs.data, go = $("rsGo");
+  const still = () => seq === rs.seq && $("modalRestore").classList.contains("open") && rsMode() === mode;
+  rsError("");
+  if (mode === "full" && !$("rsPass").value) { rsError("Giriş şifrenizi yazın."); $("rsPass").focus(); return; }
+  rs.busy = true; go.disabled = true; go.textContent = "Kontrol ediliyor…";
+  try {
+    if (mode === "full") {
+      try { await KaleAuth.checkPassword($("rsPass").value); }
+      catch (e) { const t = KaleAuth.errText(e); rsError(t.startsWith("E-posta") ? "Şifre yanlış." : t); return; }
+    }
+    let cur;
+    try { cur = await rsReadServer(); } catch (e) { console.warn(e); rsError("Sunucuya ulaşılamadı. Hiçbir şey değiştirilmedi."); return; }
+    if (!still()) return;   // pencere kapatıldıysa veya seçim değiştiyse işlem yapılmaz
+    const plan = planRestore(data, cur, mode), same = rsKey(planRestore(data, rs.cur, mode)) === rsKey(plan);
+    rs.cur = cur;
+    if (!same) { rsError("Veriler bu arada değişti. Listeyi yeniden kontrol edip tekrar basın."); return; }
+    // Geri dönüş yolu: işlemden hemen önceki durum dosya olarak iner
+    downloadBackup(Object.assign({}, cur, { activity }), "Iplik_Takip_Islem_Oncesi_" + todayISO() + "_" + new Date().toTimeString().slice(0, 5).replace(":", "") + ".json");
+    const ops = plan.sets.concat(plan.dels), jobs = [];
+    for (let i = 0; i < ops.length; i += 400) {
+      const b = db.batch();
+      ops.slice(i, i + 400).forEach(o => {
+        const ref = rsCol(o.k).doc(o.id);
+        if (!o.doc) { b.delete(ref); return; }
+        const d = Object.assign({}, o.doc), t = d.createdAt;
+        if (t && typeof t.seconds === "number") d.createdAt = new firebase.firestore.Timestamp(t.seconds, t.nanoseconds || 0);
+        if (o.merge) b.set(ref, d, { merge: true }); else b.set(ref, d);
+      });
+      jobs.push(b.commit());
+    }
+    go.textContent = "Geri yükleniyor…";
+    try { await Promise.all(jobs); } catch (e) { console.warn(e); rsError("Geri yükleme tamamlanamadı: kayıtların bir kısmı yazılmamış olabilir. Dosyayı yeniden seçip tekrar deneyin."); rs.data = null; return; }
+    logAct("Yedek geri yüklendi (" + (data.at ? fmtDateTime(data.at) : "tarihsiz") + ") — " + [[plan.back, "geri geldi"], [plan.changed, "eski haline döndü"], [plan.gone, "silindi"]].filter(x => x[0].length).map(x => x[0].length + " kayıt " + x[1]).join(", "), "docs");
+    rs.data = null;
+    hideModal("modalRestore");
+    toast("Yedek geri yüklendi");
+  } finally {
+    rs.busy = false; $("rsPass").value = "";
+    if (rs.data) renderRestorePlan(); else go.textContent = "Geri getir";
+  }
 }
 
 // =====================================================

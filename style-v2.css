@@ -282,3 +282,26 @@ html.v2 #printCanvasArea {
 @keyframes v2up { from { transform: translateY(100%); } to { transform: none; } }
 @keyframes v2flash { 0%, 70% { box-shadow: 0 0 0 3px var(--v-gold), 0 0 24px rgba(224,180,90,.45); } 100% { box-shadow: none; } }
 @media (prefers-reduced-motion: reduce) { html.v2 *, html.v2 *::before { animation: none !important; transition: none !important; } }
+
+/* Bildirimlerde değişikliği yapan kişi */
+html.v2 .act-u { display: inline-block; margin-left: 8px; padding: 0 8px; border: 1px solid var(--steel); border-radius: 9px; font-size: 12px; font-weight: 700; color: var(--ink-2); white-space: nowrap; }
+
+/* Yedekten geri yükleme */
+html.v2 .rs-file { display: flex; align-items: center; justify-content: center; min-height: 56px; padding: 10px 14px; margin-bottom: 14px; border: 2px dashed var(--steel); border-radius: 12px; background: var(--v-surf2); font-weight: 700; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
+html.v2 .rs-file input { position: absolute; width: 1px; height: 1px; opacity: 0; }
+html.v2 .rs-file:focus-within { border-color: var(--v-gold); }
+html.v2 .rs-info { margin-bottom: 12px; color: var(--ink-2); }
+html.v2 .rs-opt { display: flex; gap: 10px; align-items: flex-start; padding: 12px; margin-bottom: 8px; border: 1px solid var(--steel); border-radius: 12px; cursor: pointer; }
+html.v2 .rs-opt:has(input:checked) { border-color: var(--v-gold); background: var(--v-surf2); }
+html.v2 .rs-opt input { width: 18px; height: 18px; margin-top: 2px; flex: none; accent-color: #C9962F; }
+html.v2 .rs-opt small { display: block; margin-top: 2px; font-size: 13px; color: var(--ink-2); }
+html.v2 #rsPlan { margin: 12px 0; }
+html.v2 .rs-l { padding: 9px 12px; margin-bottom: 6px; border-radius: 10px; font-size: 13px; }
+html.v2 .rs-l summary { font-weight: 700; cursor: pointer; }
+html.v2 .rs-l ul { margin: 6px 0 0; padding-left: 18px; max-height: 180px; overflow: auto; }
+html.v2 .rs-l.add { background: var(--st-green-bg); color: var(--st-green-ink); }
+html.v2 .rs-l.chg { background: var(--st-yellow-bg); color: var(--st-yellow-ink); }
+html.v2 .rs-l.del { background: var(--st-red-bg); color: var(--st-red-ink); }
+html.v2 .rs-note { margin-bottom: 12px; }
+html.v2 #modalRestore [hidden] { display: none; }
+html.v2 #rsGo:disabled { opacity: .5; cursor: not-allowed; }

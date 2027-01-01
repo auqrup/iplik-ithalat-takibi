@@ -20,14 +20,14 @@
     })();
   </script>
   <link rel="stylesheet" href="style.css?v=20270101">
-  <link rel="stylesheet" href="style-v2.css?v=20270101">
+  <link rel="stylesheet" href="style-v2.css?v=20270103">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
   <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
-  <script src="auth.js?v=20270102"></script>
+  <script src="auth.js?v=20270103"></script>
 </head>
 <body>
 
@@ -70,6 +70,7 @@
             <button data-action="exportExcel">Excel dosyası (.xlsx)</button>
             <button data-action="exportPdf">PDF olarak</button>
             <button data-action="backup">Yedek al</button>
+            <button data-action="openRestore">Yedekten geri yükle</button>
             <hr>
             <div class="menu-h">Listeler</div>
             <button data-action="openColors">Renkler</button>
@@ -354,6 +355,34 @@
     </div>
   </div>
 
+  <!-- Yedekten geri yükleme -->
+  <div id="modalRestore" class="modal">
+    <div class="sheet">
+      <div class="sheet-head">
+        <div><h3>Yedekten geri yükle</h3><p class="sheet-sub">“Yedek al” ile indirdiğiniz dosyayı seçin. Onaylamadan hiçbir şey değişmez.</p></div>
+        <button class="icon-btn" onclick="hideModal('modalRestore')" aria-label="Kapat">✕</button>
+      </div>
+      <div class="sheet-body">
+        <label class="rs-file"><input type="file" id="rsFile" onchange="pickRestoreFile(this)"><span id="rsFileName">Yedek dosyası seç (.json)</span></label>
+        <div id="rsStep" hidden>
+          <p id="rsInfo" class="rs-info"></p>
+          <div id="rsOpts">
+            <label class="rs-opt"><input type="radio" name="rsMode" value="missing" checked onchange="renderRestorePlan()"><span><b>Sadece eksikleri geri getir</b><small>Silinmiş kayıtlar geri gelir. Mevcut kayıtlar değişmez.</small></span></label>
+            <label class="rs-opt"><input type="radio" name="rsMode" value="full" onchange="renderRestorePlan()"><span><b>Her şeyi bu yedeğe döndür</b><small>Yedekten sonra yapılan tüm ekleme ve değişiklikler geri alınır.</small></span></label>
+            <div id="rsPlan"></div>
+            <div class="f" id="rsPassBox" hidden><label for="rsPass">Giriş şifreniz</label><input type="password" id="rsPass" autocomplete="current-password"></div>
+            <p class="sheet-sub rs-note">İşlemden hemen önce bugünkü verilerin yedeği de cihazınıza indirilir.</p>
+          </div>
+        </div>
+        <p id="rsErr" class="formerr" role="alert"></p>
+        <div style="display:flex; gap:8px;">
+          <button class="btn btn-ghost" style="flex:1;" onclick="hideModal('modalRestore')">Vazgeç</button>
+          <button class="btn btn-primary" id="rsGo" style="flex:1;" onclick="runRestore()" disabled>Geri getir</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
   <!-- Kalıcı silme: hesap şifresi -->
   <div id="modalPinAuth" class="modal">
     <div class="sheet narrow">
@@ -372,7 +401,7 @@
     </div>
   </div>
 
-  <script src="app.js?v=20270102"></script>
+  <script src="app.js?v=20270103"></script>
   <script>
     /* Görünüm ve tema düğmeleri (veriye dokunmaz) */
     (function () {

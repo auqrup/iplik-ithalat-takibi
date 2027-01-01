@@ -35,7 +35,7 @@ window.KaleAuth = (function () {
     "#authGate .a-msg.ok { background:var(--a-ob); color:var(--a-o); }" +
     "#authGate :focus-visible { outline:2px solid #E0B45A; outline-offset:2px; }";
   // Sadece görüntüleme yetkisi (app.js "ro" sınıfını ekler): düzenleme düğmeleri gizli
-  css.textContent += "html.ro [data-action='newProforma'],html.ro [data-action='newProformaFor'],html.ro [data-action='editProforma'],html.ro [data-action='addContainer'],html.ro [data-action='archive'],html.ro [data-action='restore'],html.ro [data-action='deleteProforma'],html.ro [data-action='deleteContainer'],html.ro [data-action='openOrder'],html.ro [data-action='openStatus'],html.ro [data-action='openArrival'],html.ro [data-action='openWarehouse'],html.ro [data-action='revert'],html.ro [data-action='openCompanies'],html.ro [data-action='removeCompany'],html.ro [data-action='openColors'],html.ro [data-action='pickColor'],html.ro [data-action='newColorFor'],html.ro [data-action='delColor'],html.ro .crow .menu-wrap,html.ro .pf-right .menu-wrap { display:none !important; } html.ro [data-action='openDocs'] { pointer-events:none; }";
+  css.textContent += "html.ro [data-action='newProforma'],html.ro [data-action='newProformaFor'],html.ro [data-action='editProforma'],html.ro [data-action='addContainer'],html.ro [data-action='archive'],html.ro [data-action='restore'],html.ro [data-action='deleteProforma'],html.ro [data-action='deleteContainer'],html.ro [data-action='openOrder'],html.ro [data-action='openStatus'],html.ro [data-action='openArrival'],html.ro [data-action='openWarehouse'],html.ro [data-action='revert'],html.ro [data-action='openCompanies'],html.ro [data-action='removeCompany'],html.ro [data-action='openColors'],html.ro [data-action='pickColor'],html.ro [data-action='newColorFor'],html.ro [data-action='delColor'],html.ro .crow .menu-wrap,html.ro .pf-right .menu-wrap { display:none !important; } html.ro [data-action='openRestore'] { display:none !important; } html.ro [data-action='openDocs'] { pointer-events:none; }";
   document.head.appendChild(css);
 
   var LOGO = '<div class="a-logo" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="18" height="8" rx="1"/></svg></div><h1>İplik Takip Masası</h1>';
@@ -135,6 +135,15 @@ window.KaleAuth = (function () {
     return u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pass));
   }
 
+  /* Bildirimlerde görünen ad: Firebase'deki ad varsa o, yoksa e-postanın @ öncesi */
+  var NAMES = { sener: "Şener", mfatih: "M. Fatih" };
+  function userName() {
+    var u = auth && auth.currentUser; if (!u) return "";
+    if (u.displayName) return u.displayName;
+    var n = String(u.email || "").split("@")[0].toLowerCase();
+    return NAMES[n] || n.charAt(0).toLocaleUpperCase("tr-TR") + n.slice(1);
+  }
+
   /* onReady(role) giriş ve yetki tamamlanınca bir kez çağrılır. role: "edit" veya "view" */
   function start(onReady) {
     try { db = firebase.firestore(); auth = firebase.auth(); } catch (e) {
@@ -164,5 +173,5 @@ window.KaleAuth = (function () {
     });
   }
   document.addEventListener("click", function (e) { if (e.target.closest && e.target.closest("[data-auth-out]")) signOut(); });
-  return { start: start, denied: denied, checkPassword: checkPassword, errText: errText };
+  return { start: start, denied: denied, checkPassword: checkPassword, errText: errText, userName: userName };
 })();
