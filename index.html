@@ -8,7 +8,19 @@
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..900&family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+  <script>
+    /* Görünüm seçimi sayfa çizilmeden uygulanır: yeni görünüm (v2) varsayılan, "classic" seçildiyse eski görünüm.
+       Yeni görünümde tema: açık varsayılan, koyu seçilebilir. */
+    (function () {
+      var ui = null, th = null;
+      try { ui = localStorage.getItem("app_ui"); th = localStorage.getItem("app_theme"); } catch (e) {}
+      var r = document.documentElement;
+      if (ui !== "classic") r.classList.add("v2");
+      r.setAttribute("data-theme", th === "dark" ? "dark" : "light");
+    })();
+  </script>
   <link rel="stylesheet" href="style.css">
+  <link rel="stylesheet" href="style-v2.css">
   <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
   <script src="https://cdnjs.cloudflare.com/ajax/libs/exceljs/4.4.0/exceljs.min.js"></script>
@@ -33,18 +45,37 @@
       </div>
 
       <div class="top-actions">
-        <button class="btn btn-ghost" id="bellBtn" data-action="openActivity" title="Son değişiklikler">Bildirimler<span class="bell-n" id="bellN" hidden></span></button>
+        <button class="btn btn-ghost" id="bellBtn" data-action="openActivity" title="Son değişiklikler"><span class="v2-lbl">Bildirimler</span><svg class="ic only-v2 v2-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.94 1.94 0 0 0 3.4 0"/></svg><span class="bell-n" id="bellN" hidden></span></button>
         <a class="btn btn-accent" href="viewer.html" title="Sadece görüntüleme: özet pano">Genel bakış</a>
-        <button class="btn btn-ghost" id="backupBtn" data-action="backup">Yedek al</button>
-        <div class="menu-wrap">
+        <button class="btn btn-ghost only-classic" id="backupBtn" data-action="backup">Yedek al</button>
+        <div class="menu-wrap only-classic">
           <button class="btn btn-ghost" data-action="menu">Rapor al</button>
           <div class="menu">
             <button data-action="exportExcel">Excel dosyası (.xlsx)</button>
             <button data-action="exportPdf">PDF olarak</button>
+            <hr>
+            <button data-ui="v2">Yeni görünüme geç</button>
           </div>
         </div>
-        <button class="btn btn-ghost" data-action="openColors">Renkler</button>
-        <button class="btn btn-ghost" data-action="openCompanies">Firmalar</button>
+        <button class="btn btn-ghost only-classic" data-action="openColors">Renkler</button>
+        <button class="btn btn-ghost only-classic" data-action="openCompanies">Firmalar</button>
+        <!-- Yeni görünüm: tema düğmesi ve tek menü -->
+        <button class="btn btn-ghost v2-icon only-v2" data-ui="theme" id="themeBtn" aria-label="Koyu temaya geç" title="Koyu / açık tema"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z"/></svg></button>
+        <div class="menu-wrap only-v2">
+          <button class="btn btn-ghost" data-action="menu" aria-label="Menü"><svg class="ic" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/></svg><span class="v2-lbl">Menü</span></button>
+          <div class="menu">
+            <div class="menu-h">Rapor</div>
+            <button data-action="exportExcel">Excel dosyası (.xlsx)</button>
+            <button data-action="exportPdf">PDF olarak</button>
+            <button data-action="backup">Yedek al</button>
+            <hr>
+            <div class="menu-h">Listeler</div>
+            <button data-action="openColors">Renkler</button>
+            <button data-action="openCompanies">Firmalar</button>
+            <hr>
+            <button data-ui="classic">Klasik görünüme dön</button>
+          </div>
+        </div>
       </div>
     </div>
   </header>
@@ -340,5 +371,28 @@
   </div>
 
   <script src="app.js"></script>
+  <script>
+    /* Görünüm ve tema düğmeleri (veriye dokunmaz) */
+    (function () {
+      var r = document.documentElement;
+      function save(k, v) { try { localStorage.setItem(k, v); } catch (e) {} }
+      function paint() {
+        var dark = r.getAttribute("data-theme") === "dark", b = document.getElementById("themeBtn");
+        if (b) b.setAttribute("aria-label", dark ? "Açık temaya geç" : "Koyu temaya geç");
+        var m = document.querySelector('meta[name="theme-color"]');
+        if (m) m.setAttribute("content", r.classList.contains("v2") ? "#0B1626" : "#10283b");
+      }
+      document.addEventListener("click", function (e) {
+        var b = e.target.closest && e.target.closest("[data-ui]");
+        if (!b) return;
+        var a = b.getAttribute("data-ui");
+        if (a === "theme") { var d = r.getAttribute("data-theme") === "dark" ? "light" : "dark"; r.setAttribute("data-theme", d); save("app_theme", d); }
+        if (a === "classic") { r.classList.remove("v2"); save("app_ui", "classic"); }
+        if (a === "v2") { r.classList.add("v2"); save("app_ui", "v2"); }
+        paint();
+      });
+      paint();
+    })();
+  </script>
 </body>
 </html>
