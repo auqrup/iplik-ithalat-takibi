@@ -148,6 +148,10 @@ const firebaseConfig = {
   appId: "1:493441372255:web:14bc6e52f15feca8724bea"
 };
 
+// Sadece görüntüleme yetkisi: düzenleme düğmeleri gizlenir, yazma yapılmaz (asıl engel Firestore kurallarındadır)
+let readOnly = false;
+const EDIT_ACTIONS = new Set(["newProforma", "newProformaFor", "editProforma", "addContainer", "archive", "restore", "deleteProforma", "deleteContainer", "openOrder", "openStatus", "openArrival", "openWarehouse", "revert", "openCompanies", "removeCompany", "openColors", "pickColor", "newColorFor", "delColor", "openDocs"]);
+
 let db = null;
 let companiesCol, proformasCol, containersCol, activityCol, colorsCol;
 
@@ -167,10 +171,10 @@ try {
 
 const serverTs = () => (db ? firebase.firestore.FieldValue.serverTimestamp() : null);
 function warnWrite(e) { console.warn("Yazma hatası:", e); }
-function remoteSet(col, id, data) { if (col) col.doc(id).set(data, { merge: true }).catch(warnWrite); }
-function remoteDelete(col, id) { if (col) col.doc(id).delete().catch(warnWrite); }
+function remoteSet(col, id, data) { if (col && !readOnly) col.doc(id).set(data, { merge: true }).catch(warnWrite); }
+function remoteDelete(col, id) { if (col && !readOnly) col.doc(id).delete().catch(warnWrite); }
 function remoteBatch(fn) {
-  if (!db) return;
+  if (!db || readOnly) return;
   const b = db.batch();
   fn(b);
   b.commit().catch(warnWrite);
@@ -1677,6 +1681,7 @@ document.addEventListener("click", e => {
   }
   closeMenus();
   if (!el) return;
+  if (readOnly && EDIT_ACTIONS.has(el.dataset.action)) { toast("Bu hesap sadece görüntüleme yetkisine sahip."); return; }
   const id = el.dataset.id;
   switch (el.dataset.action) {
     case "newProforma": openProformaModal(); break;
@@ -2054,7 +2059,12 @@ function startCloudSync() {
   });
 }
 
-function init() {
+function init(role) {
+  readOnly = role === "view";
+  if (readOnly) {
+    document.documentElement.classList.add("ro");
+    $("syncBadge").insertAdjacentHTML("afterend", '<span class="sync ro-tag">Sadece görüntüleme</span>');
+  }
   $("brandMark").innerHTML = ic("stack");
   if (!loadData("app_act_seen", 0)) saveData("app_act_seen", Date.now());
   renderBell();
@@ -2066,4 +2076,4 @@ function init() {
   setInterval(renderAll, 30 * 60 * 1000);   // gün değişince "kaç gün kaldı" yazıları tazelenir
   if (db) startCloudSync(); else setBadge(false);
 }
-KaleAuth.start("main", init);   // giriş yapılmadan hiçbir veri okunmaz ve çizilmez
+KaleAuth.start(init);   // giriş yapılmadan hiçbir veri okunmaz ve çizilmez

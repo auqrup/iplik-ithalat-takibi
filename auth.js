@@ -34,6 +34,8 @@ window.KaleAuth = (function () {
     "#authGate .a-msg { border-radius:10px; padding:10px 12px; font-size:13.5px; margin-bottom:16px; background:var(--a-eb); color:var(--a-e); }" +
     "#authGate .a-msg.ok { background:var(--a-ob); color:var(--a-o); }" +
     "#authGate :focus-visible { outline:2px solid #E0B45A; outline-offset:2px; }";
+  // Sadece görüntüleme yetkisi (app.js "ro" sınıfını ekler): düzenleme düğmeleri gizli
+  css.textContent += "html.ro [data-action='newProforma'],html.ro [data-action='newProformaFor'],html.ro [data-action='editProforma'],html.ro [data-action='addContainer'],html.ro [data-action='archive'],html.ro [data-action='restore'],html.ro [data-action='deleteProforma'],html.ro [data-action='deleteContainer'],html.ro [data-action='openOrder'],html.ro [data-action='openStatus'],html.ro [data-action='openArrival'],html.ro [data-action='openWarehouse'],html.ro [data-action='revert'],html.ro [data-action='openCompanies'],html.ro [data-action='removeCompany'],html.ro [data-action='openColors'],html.ro [data-action='pickColor'],html.ro [data-action='newColorFor'],html.ro [data-action='delColor'],html.ro .crow .menu-wrap,html.ro .pf-right .menu-wrap { display:none !important; } html.ro [data-action='openDocs'] { pointer-events:none; }";
   document.head.appendChild(css);
 
   var LOGO = '<div class="a-logo" aria-hidden="true"><svg width="30" height="30" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="18" height="8" rx="1"/></svg></div><h1>İplik Takip Masası</h1>';
@@ -133,8 +135,8 @@ window.KaleAuth = (function () {
     return u.reauthenticateWithCredential(firebase.auth.EmailAuthProvider.credential(u.email, pass));
   }
 
-  /* page: "main" (düzenleme sayfası) veya "viewer". onReady giriş ve yetki tamamlanınca bir kez çağrılır. */
-  function start(page, onReady) {
+  /* onReady(role) giriş ve yetki tamamlanınca bir kez çağrılır. role: "edit" veya "view" */
+  function start(onReady) {
     try { db = firebase.firestore(); auth = firebase.auth(); } catch (e) {
       console.warn(e);
       info("Bağlantı kurulamadı. İnternet bağlantısını kontrol edin.", "Tekrar dene", function () { location.reload(); });
@@ -142,7 +144,6 @@ window.KaleAuth = (function () {
     }
     function enter(role) {
       if (role === "none") { denied(); return; }
-      if (page === "main" && role === "view") { leaving = true; location.replace("viewer.html"); return; }
       if (started) return;
       started = true; openPage(); onReady(role);
     }

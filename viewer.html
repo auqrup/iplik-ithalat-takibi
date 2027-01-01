@@ -21,7 +21,7 @@
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-app-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-firestore-compat.js"></script>
 <script src="https://www.gstatic.com/firebasejs/9.23.0/firebase-auth-compat.js"></script>
-<script src="auth.js?v=20270101"></script>
+<script src="auth.js?v=20270102"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/html2canvas/1.4.1/html2canvas.min.js"></script>
 <script src="https://cdnjs.cloudflare.com/ajax/libs/jspdf/2.5.1/jspdf.umd.min.js"></script>
 <style>
@@ -451,12 +451,12 @@ try {
     badgeTick(snap.metadata.fromCache);
     render();
   }, err => { console.warn(err); if (err && err.code === "permission-denied") { KaleAuth.denied(); return; } setBadge("Okunamadı", "off"); $("view").innerHTML = '<div class="empty">Veriler okunamadı. İnternet bağlantısını kontrol edin.</div>'; });
-  KaleAuth.start("viewer", () => {   // giriş yapılmadan hiçbir veri okunmaz
+  KaleAuth.start(() => {   // giriş yapılmadan hiçbir veri okunmaz
     listen("yarn_proformas", d => { proformas = d; loaded.p = true; });
     listen("yarn_containers", d => { containers = d; loaded.c = true; });
   });
 } catch (e) {
-  console.error(e); KaleAuth.start("viewer", () => {}); setBadge("Bağlantı yok", "off");
+  console.error(e); KaleAuth.start(() => {}); setBadge("Bağlantı yok", "off");
   $("view").innerHTML = '<div class="empty">Firebase yüklenemedi.</div>';
 }
 let offline = false;
